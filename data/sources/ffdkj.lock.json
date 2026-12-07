@@ -4,15 +4,15 @@
     "spdx_id": "MIT",
     "url": "https://github.com/ffdkj/ffdkj-Danbooru_Tag-Chinese-English-Translation-Table/blob/main/LICENSE"
   },
-  "records": 340980,
+  "records": 341176,
   "schema_version": 1,
   "source": {
     "branch": "main",
-    "commit": "6c4ba08d819368dc1e00c99e4fc8f3312878f36a",
-    "download_url": "https://raw.githubusercontent.com/ffdkj/ffdkj-Danbooru_Tag-Chinese-English-Translation-Table/6c4ba08d819368dc1e00c99e4fc8f3312878f36a/tag.sqlite",
+    "commit": "f6d112f5d2408832fb979a149b1888bdf1f8d033",
+    "download_url": "https://raw.githubusercontent.com/ffdkj/ffdkj-Danbooru_Tag-Chinese-English-Translation-Table/f6d112f5d2408832fb979a149b1888bdf1f8d033/tag.sqlite",
     "repository": "ffdkj/ffdkj-Danbooru_Tag-Chinese-English-Translation-Table",
-    "retrieved_at": "2026-12-06T01:45:10.448786Z",
-    "sqlite_sha256": "913d1d141861f290ad70f8d012e2959f6559e8a74a80d712f486e6619c00d70d",
-    "sqlite_size": 25198592
+    "retrieved_at": "2026-12-07T01:55:15.284436Z",
+    "sqlite_sha256": "e9dc13447474acb15593ab980128db44e2ef889909121aefd4e73329731995a5",
+    "sqlite_size": 25227264
   }
 }
