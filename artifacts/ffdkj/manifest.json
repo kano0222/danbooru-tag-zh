@@ -1,26 +1,26 @@
 {
   "artifacts": {
     "zh-hans.min.json": {
-      "sha256": "ea43eb7db7393dc4f953431601529f69527689c665e5d0771117319e9b85209f",
-      "size": 8485338
+      "sha256": "1d9c616938d829e258295cd89d7712bc28c142eb3aba20881660de033a6ed8a9",
+      "size": 8489720
     }
   },
   "dataset": "ffdkj",
-  "generated_at": "2026-12-18T23:44:51.870013Z",
+  "generated_at": "2026-12-19T23:09:17.835882Z",
   "normalizations": [
     "fullwidth_parentheses_to_ascii"
   ],
   "records": {
     "by_category": {
-      "character": 107516,
-      "copyright": 20646,
-      "general": 54525,
+      "character": 107568,
+      "copyright": 20652,
+      "general": 54548,
       "meta": 763
     },
-    "excluded_artist": 159354,
-    "excluded_unchanged": 388,
-    "source_total": 343192,
-    "total": 183450
+    "excluded_artist": 159444,
+    "excluded_unchanged": 390,
+    "source_total": 343365,
+    "total": 183531
   },
   "schema_version": 1,
   "source": {
@@ -31,11 +31,11 @@
     },
     "upstream": {
       "branch": "main",
-      "commit": "e4bd34c28cdec4501bb69cf80957421b5ea4b636",
-      "download_url": "https://raw.githubusercontent.com/ffdkj/ffdkj-Danbooru_Tag-Chinese-English-Translation-Table/e4bd34c28cdec4501bb69cf80957421b5ea4b636/tag.sqlite",
+      "commit": "66914d8daecf87e7714b5c40a81441fd0bec7e8f",
+      "download_url": "https://raw.githubusercontent.com/ffdkj/ffdkj-Danbooru_Tag-Chinese-English-Translation-Table/66914d8daecf87e7714b5c40a81441fd0bec7e8f/tag.sqlite",
       "repository": "ffdkj/ffdkj-Danbooru_Tag-Chinese-English-Translation-Table",
-      "retrieved_at": "2026-12-18T23:44:44.642174Z",
-      "sqlite_sha256": "ad6175884240baef4a0e3e268e443ee570966c9f74d94e68507af9c5fead2959",
+      "retrieved_at": "2026-12-19T23:09:13.173324Z",
+      "sqlite_sha256": "c93071dbbd00664efff2ffaf7b7711ec133b8df1043937ef0e1059097f034461",
       "sqlite_size": 25387008
     }
   }
