@@ -4,8 +4,11 @@ import hashlib
 import json
 import os
 import tempfile
+import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from email.message import Message
+from http.client import IncompleteRead
 from pathlib import Path
 from types import TracebackType
 from typing import Protocol, Self, cast
@@ -17,6 +20,9 @@ from .config import SourceConfig
 from .models import SourceInfo
 
 USER_AGENT = "danbooru-tag-zh/0.1"
+MAXIMUM_RETRIES = 3
+MAXIMUM_RETRY_DELAY_SECONDS = 60
+RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
 
 
 class BinaryReader(Protocol):
@@ -40,13 +46,31 @@ class HttpResponse(BinaryReader, Protocol):
     ) -> None: ...
 
 
-def _request(url: str, timeout: float, *, headers: dict[str, str] | None = None) -> HttpResponse:
-    try:
-        request = Request(url, headers={"User-Agent": USER_AGENT, **(headers or {})})  # noqa: S310
-        response = urlopen(request, timeout=timeout)  # noqa: S310
-        return cast(HttpResponse, response)
-    except (HTTPError, URLError, TimeoutError) as exc:
-        raise RuntimeError(f"failed to download {url}: {exc}") from exc
+def _request[T](
+    url: str,
+    timeout: float,
+    read: Callable[[HttpResponse], T],
+    *,
+    headers: dict[str, str] | None = None,
+) -> T:
+    for attempt in range(MAXIMUM_RETRIES + 1):
+        try:
+            request = Request(url, headers={"User-Agent": USER_AGENT, **(headers or {})})  # noqa: S310
+            response = urlopen(request, timeout=timeout)  # noqa: S310
+            with cast(HttpResponse, response) as stream:
+                return read(stream)
+        except HTTPError as exc:
+            exc.close()
+            if exc.code not in RETRYABLE_STATUS_CODES or attempt == MAXIMUM_RETRIES:
+                raise RuntimeError(f"failed to download {url}: {exc}") from exc
+            retry_after = exc.headers.get("Retry-After") if exc.headers else None
+            delay = float(retry_after) if retry_after and retry_after.isdecimal() else 2**attempt
+        except (URLError, TimeoutError, ConnectionError, IncompleteRead) as exc:
+            if attempt == MAXIMUM_RETRIES:
+                raise RuntimeError(f"failed to download {url}: {exc}") from exc
+            delay = 2**attempt
+        time.sleep(min(delay, MAXIMUM_RETRY_DELAY_SECONDS))
+    raise AssertionError("retry loop terminated unexpectedly")
 
 
 def resolve_commit(config: SourceConfig) -> str:
@@ -55,8 +79,7 @@ def resolve_commit(config: SourceConfig) -> str:
     url = f"https://api.github.com/repos/{repository}/commits/{branch}"
     token = os.environ.get("GITHUB_TOKEN")
     headers = {"Authorization": f"Bearer {token}"} if token else {}
-    with _request(url, config.timeout_seconds, headers=headers) as response:
-        payload = json.load(response)
+    payload = _request(url, config.timeout_seconds, json.load, headers=headers)
     commit = payload.get("sha") if isinstance(payload, dict) else None
     if not isinstance(commit, str) or len(commit) != 40:
         raise RuntimeError("GitHub returned an invalid commit SHA")
@@ -114,19 +137,23 @@ def acquire_database(
     cache = root / ".cache/upstream" / resolved / "tag.sqlite"
     if not cache.exists():
         cache.parent.mkdir(parents=True, exist_ok=True)
-        with _request(url, config.timeout_seconds) as response:
-            content_length = response.headers.get("Content-Length")
-            if content_length and int(content_length) > config.maximum_download_bytes:
-                raise RuntimeError("upstream SQLite file exceeds the configured size limit")
-            with tempfile.NamedTemporaryFile(dir=cache.parent, delete=False) as handle:
-                temporary = Path(handle.name)
-                try:
-                    _copy_limited(response, handle, config.maximum_download_bytes)
-                except Exception:
-                    handle.close()
-                    temporary.unlink(missing_ok=True)
-                    raise
-        temporary.replace(cache)
+        with tempfile.TemporaryDirectory(dir=cache.parent) as directory:
+            temporary = Path(directory) / "tag.sqlite"
+
+            def save(response: HttpResponse) -> None:
+                length = response.headers.get("Content-Length")
+                expected = int(length) if length else None
+                if expected is not None and expected > config.maximum_download_bytes:
+                    raise RuntimeError("upstream SQLite file exceeds the configured size limit")
+                with temporary.open("wb") as handle:
+                    size = _copy_limited(response, handle, config.maximum_download_bytes)
+                if expected is not None and size < expected:
+                    raise ConnectionError(
+                        f"incomplete download: received {size} of {expected} bytes"
+                    )
+
+            _request(url, config.timeout_seconds, save)
+            temporary.replace(cache)
     size = cache.stat().st_size
     digest = hashlib.sha256(cache.read_bytes()).hexdigest()
     info = SourceInfo(
