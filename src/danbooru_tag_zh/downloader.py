@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import tempfile
+import time
 from datetime import UTC, datetime
 from email.message import Message
 from pathlib import Path
@@ -17,6 +18,8 @@ from .config import SourceConfig
 from .models import SourceInfo
 
 USER_AGENT = "danbooru-tag-zh/0.1"
+MAXIMUM_RETRIES = 3
+RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
 
 
 class BinaryReader(Protocol):
@@ -41,12 +44,23 @@ class HttpResponse(BinaryReader, Protocol):
 
 
 def _request(url: str, timeout: float, *, headers: dict[str, str] | None = None) -> HttpResponse:
-    try:
-        request = Request(url, headers={"User-Agent": USER_AGENT, **(headers or {})})  # noqa: S310
-        response = urlopen(request, timeout=timeout)  # noqa: S310
-        return cast(HttpResponse, response)
-    except (HTTPError, URLError, TimeoutError) as exc:
-        raise RuntimeError(f"failed to download {url}: {exc}") from exc
+    for attempt in range(MAXIMUM_RETRIES + 1):
+        try:
+            request = Request(url, headers={"User-Agent": USER_AGENT, **(headers or {})})  # noqa: S310
+            response = urlopen(request, timeout=timeout)  # noqa: S310
+            return cast(HttpResponse, response)
+        except HTTPError as exc:
+            if exc.code not in RETRYABLE_STATUS_CODES or attempt == MAXIMUM_RETRIES:
+                raise RuntimeError(f"failed to download {url}: {exc}") from exc
+            retry_after = exc.headers.get("Retry-After") if exc.headers else None
+            delay = float(retry_after) if retry_after and retry_after.isdigit() else 2**attempt
+            exc.close()
+        except (URLError, TimeoutError) as exc:
+            if attempt == MAXIMUM_RETRIES:
+                raise RuntimeError(f"failed to download {url}: {exc}") from exc
+            delay = 2**attempt
+        time.sleep(delay)
+    raise AssertionError("retry loop terminated unexpectedly")
 
 
 def resolve_commit(config: SourceConfig) -> str:

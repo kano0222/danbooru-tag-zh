@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 from email.message import Message
+from urllib.error import HTTPError
 
 import pytest
 
@@ -64,6 +65,47 @@ def test_database_download_does_not_send_github_token(tmp_path, monkeypatch):
     actual, info = acquire_database(tmp_path, config(), commit="a" * 40)
     assert actual.read_bytes() == data
     assert info.commit == "a" * 40
+
+
+def test_database_download_retries_temporary_http_error(tmp_path, monkeypatch):
+    data = make_database(tmp_path / "tag.sqlite", [("tag", 0, "翻译", 1)]).read_bytes()
+    attempts = 0
+    delays = []
+
+    def urlopen(request, *, timeout):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise HTTPError(request.full_url, 503, "Service Unavailable", Message(), io.BytesIO())
+        response = io.BytesIO(data)
+        response.headers = Message()
+        return response
+
+    monkeypatch.setattr(downloader, "urlopen", urlopen)
+    monkeypatch.setattr(downloader.time, "sleep", delays.append)
+
+    actual, _ = acquire_database(tmp_path, config(), commit="a" * 40)
+
+    assert actual.read_bytes() == data
+    assert attempts == 2
+    assert delays == [1]
+
+
+def test_request_does_not_retry_permanent_http_error(monkeypatch):
+    attempts = 0
+
+    def urlopen(request, *, timeout):
+        nonlocal attempts
+        attempts += 1
+        raise HTTPError(request.full_url, 404, "Not Found", Message(), io.BytesIO())
+
+    monkeypatch.setattr(downloader, "urlopen", urlopen)
+    monkeypatch.setattr(downloader.time, "sleep", lambda _: pytest.fail("unexpected retry"))
+
+    with pytest.raises(RuntimeError, match="HTTP Error 404"):
+        downloader._request("https://example.test/missing", timeout=1)
+
+    assert attempts == 1
 
 
 def test_local_source_records_digest(tmp_path):
